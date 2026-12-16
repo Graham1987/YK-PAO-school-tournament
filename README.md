@@ -4,7 +4,7 @@ A browser based PE tournament desk, built from the v1.11 local project. It keeps
 
 ## Sports and formats
 
-Choose badminton, table tennis, tennis, pickleball, squash, basketball, football, handball, volleyball, athletics, or a custom sport. These match the v1.11 sport list. The original racket sport illustrations and basketball, football, handball, volleyball, athletics, and equipment artwork are retained.
+Choose badminton, table tennis, tennis, pickleball, squash, basketball, football, handball, volleyball, athletics, or a custom sport. These match the v1.11 sport list. The original artwork files remain in `assets/`; the app preloads lightweight JPEG copies from `assets/web/` so the chosen sport image appears without waiting on large PNG downloads.
 
 Available formats are round robin, knockout, Dynamic Challenge Ladder, king of the court, Swiss, skills circuit, and team tournament.
 
@@ -30,4 +30,7 @@ Run the core format checks with:
 
 ```sh
 node tests/core.test.js
+node tests/stress.test.js
 ```
+
+The stress checks cover odd and even class sizes, round-robin pair coverage, knockout completion and byes, repeated Swiss and king-of-the-court rounds, ladder eligibility, and league scoring.

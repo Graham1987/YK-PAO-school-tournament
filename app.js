@@ -5,6 +5,23 @@
   var DB_STORE = "handles";
   var core = window.TournamentCore;
   var sports = ["Badminton","Table tennis","Tennis","Pickleball","Squash","Basketball","Football","Handball","Volleyball","Athletics","Custom"];
+  var sportArtworkFiles = {"Badminton":"badminton","Table tennis":"table-tennis","Tennis":"tennis",
+    "Pickleball":"pickleball","Squash":"squash","Basketball":"basketball","Football":"football",
+    "Handball":"handball","Volleyball":"volleyball","Athletics":"athletics","Custom":"equipment"};
+  var sportArtworkVersion = "2.0.2";
+  var preloadedSportArtwork = [];
+  function sportArtworkUrl(sport) {
+    return "assets/web/"+(sportArtworkFiles[sport]||"equipment")+".jpg?v="+sportArtworkVersion;
+  }
+  function preloadSportArtwork() {
+    Object.keys(sportArtworkFiles).forEach(function (sport) {
+      var image = new Image();
+      image.decoding = "async";
+      image.src = sportArtworkUrl(sport);
+      preloadedSportArtwork.push(image);
+    });
+  }
+  preloadSportArtwork();
   var sportZh = {"Badminton":"羽毛球","Table tennis":"乒乓球","Tennis":"网球","Pickleball":"匹克球","Squash":"壁球","Basketball":"篮球","Football":"足球","Handball":"手球","Volleyball":"排球","Athletics":"田径","Custom":"自定义"};
   var teamSports = ["Basketball","Football","Handball","Volleyball"];
   var formats = [
@@ -385,10 +402,6 @@
       "Athletics":["#512a28","#8b4439","#efb59c","#f8eee9"],
       "Custom":["#293b4b","#48647a","#b6d8e8","#eef3f6"]
     };
-    var files={"Badminton":"badminton.png","Table tennis":"table-tennis.png","Tennis":"tennis.png",
-      "Pickleball":"pickleball.png","Squash":"squash.png","Basketball":"basketball.png",
-      "Football":"football.png","Volleyball":"volleyball.png","Handball":"handball.png",
-      "Athletics":"athletics.png","Custom":"equipment.png"};
     var colors=themes[sport]||themes.Custom;
     document.body.dataset.sport=sport;
     [["menu-dark",colors[0]],["menu-color",colors[1]],["green",colors[1]],["accent",colors[1]],
@@ -396,7 +409,7 @@
       ["line",colors[1]+"38"],["soft",colors[2]+"45"],["muted","#59636a"]].forEach(function (p) {
         document.body.style.setProperty("--"+p[0],p[1]);
       });
-    var photo="assets/"+(files[sport]||"equipment.png")+"?v=2.0.1";
+    var photo=sportArtworkUrl(sport);
     ["sportCardPhoto","sitePhoto"].forEach(function (id) { if(byId(id)) byId(id).src=photo; });
     if (byId("splashMain")) byId("splashMain").style.setProperty("--sport-photo",'url("'+photo+'")');
     if (byId("sportIllustrationCaption")) byId("sportIllustrationCaption").textContent=sportLabel(sport).toUpperCase();
