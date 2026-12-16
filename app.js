@@ -406,7 +406,10 @@
     if (byId("splash").classList.contains("hidden")) $(".shell").removeAttribute("inert");
     else $(".shell").setAttribute("inert","");
     document.documentElement.lang=languageMode==="zh"?"zh":"en";
-    renderNav();renderHeader();updateSportArt(activeTournament().sport);
+    var splashOpen=!byId("splash").classList.contains("hidden");
+    var artSport=splashOpen&&byId("firstSport")&&byId("firstSport").value
+      ?byId("firstSport").value:activeTournament().sport;
+    renderNav();renderHeader();updateSportArt(artSport);
     if (!currentClass()) {
       byId("content").innerHTML='<div class="hero"><div><div class="eyebrow">TOURNAMENT STUDIO</div><h1>'+
         tr("noClass")+'</h1><p>'+tr("noClassBody")+'</p><button class="btn primary" id="firstClass">＋ '+
