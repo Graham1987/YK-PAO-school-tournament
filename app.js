@@ -4,9 +4,9 @@
   var DB_NAME = "tournament-studio-shared-save";
   var DB_STORE = "handles";
   var core = window.TournamentCore;
-  var sports = ["Badminton","Table tennis","Tennis","Pickleball","Squash","Basketball","Football","Handball","Volleyball","Rugby","Athletics","Custom"];
-  var sportZh = {"Badminton":"羽毛球","Table tennis":"乒乓球","Tennis":"网球","Pickleball":"匹克球","Squash":"壁球","Basketball":"篮球","Football":"足球","Handball":"手球","Volleyball":"排球","Rugby":"橄榄球","Athletics":"田径","Custom":"自定义"};
-  var teamSports = ["Basketball","Football","Handball","Volleyball","Rugby"];
+  var sports = ["Badminton","Table tennis","Tennis","Pickleball","Squash","Basketball","Football","Handball","Volleyball","Athletics","Custom"];
+  var sportZh = {"Badminton":"羽毛球","Table tennis":"乒乓球","Tennis":"网球","Pickleball":"匹克球","Squash":"壁球","Basketball":"篮球","Football":"足球","Handball":"手球","Volleyball":"排球","Athletics":"田径","Custom":"自定义"};
+  var teamSports = ["Basketball","Football","Handball","Volleyball"];
   var formats = [
     {id:"round",en:"Round robin",zh:"循环赛",de:"Everyone plays everyone once.",dz:"每位选手与所有对手各赛一场。"},
     {id:"knockout",en:"Knockout",zh:"淘汰赛",de:"Win to advance through the bracket.",dz:"获胜后晋级下一轮。"},
@@ -382,14 +382,13 @@
       "Football":["#203b21","#396b35","#c6e59a","#eff5e9"],
       "Volleyball":["#19264a","#344778","#f2cd36","#f5f2e9"],
       "Handball":["#104554","#17677a","#f4d34e","#eaf6f8"],
-      "Rugby":["#3b3221","#6c5a32","#d7c885","#f4f1e5"],
       "Athletics":["#512a28","#8b4439","#efb59c","#f8eee9"],
       "Custom":["#293b4b","#48647a","#b6d8e8","#eef3f6"]
     };
     var files={"Badminton":"badminton.png","Table tennis":"table-tennis.png","Tennis":"tennis.png",
       "Pickleball":"pickleball.png","Squash":"squash.png","Basketball":"basketball.png",
       "Football":"football.png","Volleyball":"volleyball.png","Handball":"handball.png",
-      "Athletics":"athletics.png","Rugby":"equipment.png","Custom":"equipment.png"};
+      "Athletics":"athletics.png","Custom":"equipment.png"};
     var colors=themes[sport]||themes.Custom;
     document.body.dataset.sport=sport;
     [["menu-dark",colors[0]],["menu-color",colors[1]],["green",colors[1]],["accent",colors[1]],
@@ -397,7 +396,7 @@
       ["line",colors[1]+"38"],["soft",colors[2]+"45"],["muted","#59636a"]].forEach(function (p) {
         document.body.style.setProperty("--"+p[0],p[1]);
       });
-    var photo="assets/"+(files[sport]||"equipment.png");
+    var photo="assets/"+(files[sport]||"equipment.png")+"?v=2.0.1";
     ["sportCardPhoto","sitePhoto"].forEach(function (id) { if(byId(id)) byId(id).src=photo; });
     if (byId("splashMain")) byId("splashMain").style.setProperty("--sport-photo",'url("'+photo+'")');
     if (byId("sportIllustrationCaption")) byId("sportIllustrationCaption").textContent=sportLabel(sport).toUpperCase();
@@ -1212,6 +1211,7 @@
       return '<option value="'+escapeHTML(sport)+'">'+escapeHTML(sportLabel(sport))+"</option>";
     }).join("");
     byId("firstSport").value=selectedSport;
+    updateSportArt(selectedSport);
     byId("chooseSport").textContent="01 / "+tr("selectSport");
     byId("splashSportName").textContent=languageMode==="zh"?"球场由你主宰":languageMode==="both"?"COURT IS YOURS / 球场由你主宰":"COURT IS YOURS";
     byId("enterApp").textContent=tr("enterStudio")+" →";
