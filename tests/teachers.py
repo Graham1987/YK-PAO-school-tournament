@@ -115,6 +115,9 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         other.wait_for_selector('#workspacePanel form')
         login(other,'Teacher A',reset,True)
         assert other.evaluate("TournamentStudio.currentTournament().matches[0].sa")==3
+        files=list(Path(tmp,"files").glob("*/workspace.json"))
+        assert len(files)==2 and any(f.parent.name.startswith("Teacher A - ") for f in files)
+        assert all(password not in f.read_text() for f in files)
         assert not errors,errors
         print('Teacher account, results, PDF, sharing, cross-device and reset checks passed')
     finally:

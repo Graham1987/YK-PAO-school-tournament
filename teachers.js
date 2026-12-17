@@ -228,6 +228,17 @@ window.Workspaces=(()=>{
       login(start);
     }else{
       start();
+      if(!enabled&&!el("teacherURL")?.content){
+        const link=button("Teacher workspace →",()=>{
+          panel("Teacher workspace");
+          element("p","For an existing department, open the studio address supplied by your Head of PE. This page saves locally.");
+          element("p","Setting up the department? Download the app, extract it and run Start Tournament Studio on one host computer with Node.js 24 installed.");
+          const setup=element("a","Download department build");
+          setup.href="https://github.com/Graham1987/YK-PAO-school-tournament/archive/refs/heads/main.zip";
+          button("Close",()=>dialog.close());
+        },el("splashMain"));
+        link.classList.add("teacherEntry");
+      }
       if(enabled||el("teacherURL")?.content){
         el("enterApp").textContent="Local studio →";
         el("localNote").textContent="Local mode is visible to anyone using this browser.";

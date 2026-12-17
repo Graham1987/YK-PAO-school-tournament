@@ -2,12 +2,12 @@
 import {createServer} from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
-import {readFileSync,writeFileSync,renameSync,mkdirSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,renameSync,mkdirSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {homedir} from 'node:os';
 
 process.umask(0o077);
-const env=process.env, port=Number(env.PORT||8080);
+const env=process.env, port=Number(env.PORT||8787);
 const origin=env.ORIGIN||'http://127.0.0.1:'+port;
 if(origin!=='http://127.0.0.1:'+port && !/^https:\/\/[\w.:-]+$/.test(origin)) throw Error('Set HTTPS ORIGIN');
 const home=resolve(env.STUDIO_HOME||join(homedir(),'.studio-private'));
@@ -31,21 +31,28 @@ function verify(user,password){
  check(timingSafeEqual(Buffer.from(hash(password,stored.split(':')[0])),Buffer.from(stored))&&user?.password,'Check your name and password');
 }
 const dummy=hash(token());
+function folder(u){return join(dir,u.name+' - '+u.id.slice(0,10));}
+function file(u){return join(folder(u),'workspace.json');}
 function create(name,password,admin=0){
  check(/^[\p{L}\p{N} ._-]{2,50}$/u.test(name),'Choose a unique teacher name (2–50 characters)');
  check(!query('SELECT id FROM users WHERE name=?').get(name),'Name taken');
- query('INSERT INTO users(id,name,password,admin) VALUES(?,?,?,?)').run(token(),name,hash(password),admin);
+ const id=token(),u={id,name};
+ const data={version:2,classes:[],classIndex:0};
+ mkdirSync(folder(u),{mode:0o700});
+ writeFileSync(file(u),JSON.stringify({id,revision:0,data}),{flag:'wx'});
+ query('INSERT INTO users(id,name,password,admin) VALUES(?,?,?,?)').run(id,name,hash(password),admin);
 }
 if(!query('SELECT id FROM users WHERE admin=1').get()){
  if(!env.HEAD_PASSWORD||env.HEAD_PASSWORD.length<12) throw Error('Set HEAD_PASSWORD (12+ characters) for first start');
  create(env.HEAD_NAME||'Head of PE',env.HEAD_PASSWORD,1);
+ delete env.HEAD_PASSWORD;
 }
 const sessions=new Map(), attempts=new Map();
 const userBy=id=>query('SELECT * FROM users WHERE id=?').get(id);
-const file=id=>join(dir,id+'.json');
+
 function load(u){
- if(!u.revision&&!existsSync(file(u.id))) return {version:2,classes:[],classIndex:0};
- const record=JSON.parse(readFileSync(file(u.id),'utf8'));
+
+ const record=JSON.parse(readFileSync(file(u),'utf8'));
  check(record.revision===u.revision&&record.id===u.id,'Storage out of sync. Contact administrator.',409);
  return record.data;
 }
@@ -72,7 +79,7 @@ function save(u,b){
  check(b.revision===u.revision,'Newer changes on another device. Reload before editing.',409);
  check(Array.isArray(b.data?.classes)&&b.data.classes.every(validClass),'Invalid workspace');
  load(u);
- const revision=u.revision+1,path=file(u.id);
+ const revision=u.revision+1,path=file(u);
  writeFileSync(path+'.tmp',JSON.stringify({id:u.id,revision,data:b.data}));
  renameSync(path+'.tmp',path);
  query('UPDATE users SET revision=?,activity=? WHERE id=?').run(revision,Date.now(),u.id);

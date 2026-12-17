@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tournament Studio · Department setup</title>
+<style>
+*{box-sizing:border-box}body{background:#13382e;color:#f8f8ee;font:16px/1.5 system-ui;margin:0;padding:6vh 16px}main{max-width:540px;margin:auto}b{color:#d2f480;letter-spacing:2px;font-size:13px}h1{font-size:34px;line-height:1.15}input,button{display:block;border:none;border-radius:8px;padding:13px;font:inherit}input{width:100%;margin:5px 0 14px}button{cursor:pointer;font-weight:700;background:#d2f480;color:#12362e}#browse{background:transparent;color:white;border:1px solid #fff8}p{color:#dfebdf}#error{color:#ffb294}
+</style>
+<main><b>TOURNAMENT STUDIO / FIRST RUN</b><h1>Set up your department</h1>
+<form><label>Head of PE · sign-in name<input id="name" value="Head of PE" required maxlength="50" minlength="2" autocomplete="username"></label>
+<label>Admin password · 12 or more characters<input id="password" required type="password" minlength="12" maxlength="256" autocomplete="new-password"></label>
+<label>Confirm password<input id="repeat" required type="password" autocomplete="new-password"></label>
+<label>OneDrive folder · optional<input id="parent" placeholder="Leave blank for storage on this computer"></label>
+<button type="button" id="browse">Choose synced folder…</button>
+<p>Choose a private folder synced to this computer. A Tournament Studio subfolder will hold every teacher’s files. Anyone with folder access can read them. Account credentials stay on this computer.</p>
+<p id="error" role="alert"></p><button>Create admin and open studio →</button></form></main>
+<script>
+const field=id=>document.getElementById(id);
+async function send(data){
+ const result=await (await fetch(location.href,{method:"POST",body:JSON.stringify(data)})).json();
+ field("error").textContent=result.error||"";
+ if(result.path)field("parent").value=result.path;
+ if(result.ok)document.querySelector("main").textContent="Setup complete. Open Teacher workspace in the studio window and sign in.";
+}
+field("browse").onclick=()=>send({browse:true});
+document.querySelector("form").onsubmit=e=>{
+ e.preventDefault();
+ if(field("repeat").value!==field("password").value){field("error").textContent="Passwords must match.";return;}
+ send({name:field("name").value.trim(),password:field("password").value,parent:field("parent").value.trim()});
+};
+</script></html>
