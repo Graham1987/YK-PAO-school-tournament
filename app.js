@@ -1,4 +1,4 @@
-(function () {
+Workspaces.boot(function (workspace) {
   "use strict";
   var STORAGE_KEY = "tournament-studio-v1";
   var DB_NAME = "tournament-studio-shared-save";
@@ -34,6 +34,8 @@
     {id:"teams",en:"Team tournament",zh:"团队赛事",de:"Round robin fixtures between teams.",dz:"各队之间进行循环赛。"}
   ];
   var words = {
+    printView:["Print / Save PDF","打印 / 保存 PDF"],printResults:["Tournament report · PDF","赛事报告 · PDF"],
+    skip:["Skip intro →","跳过 →"],
     disconnect:["Disconnect","断开连接"],
     changedFile:["Shared file changed. Saving paused. Download a backup before reopening the file.","共享文件已更改，保存已暂停。请先下载备份，再重新打开文件。"],
     winSwing:["Point transfer on a win","获胜时转移的积分"],
@@ -213,7 +215,7 @@
     }
     return {version:2,classIndex:index,languageMode:["en","zh","both"].indexOf(parsed.languageMode)>=0?parsed.languageMode:"en",classes:classes};
   }
-  app = loadApp();
+  app = workspace || loadApp();
   languageMode = app.languageMode || "en";
   function currentClass() { return app.classes[app.classIndex] || null; }
   tournament = currentClass() ? normalizeTournament(currentClass().tournament) : seedTournament();
@@ -227,6 +229,14 @@
     app.version = 2;
     app.classIndex = Math.max(0,app.classIndex);
     app.languageMode = languageMode;
+    if (workspace) {
+      app.classes.forEach(function(c){
+        c.studentIds=c.studentIds||[];
+        while(c.studentIds.length<c.students.length) c.studentIds.push(crypto.randomUUID());
+      });
+      Workspaces.save(app);
+      return;
+    }
     try { localStorage.setItem(STORAGE_KEY,JSON.stringify(app)); setSaveStatus(tr("saved")); }
     catch (error) { setSaveStatus(tr("saveError")); }
     if (sharedHandle) {
@@ -258,6 +268,12 @@
     }
     if (t.teacherEnabled && t.mode !== "Teams" && t.format !== "teams") {
       list.push({index:list.length,name:c.teacherName||"Teacher",type:"teacher",teacher:true});
+    }
+    if(workspace&&t.lineup){
+      return t.lineup.map(function(name,index){
+        return {name:name,index:index,teacher:t.teacherEnabled&&t.mode!=="Teams"&&index===t.lineup.length-1,
+          type:t.mode==="Teams"?"team":"student"};
+      });
     }
     return list;
   }
@@ -398,7 +414,7 @@
     byId("langBtn").title=tr("language");
     byId("activeSportSelect").setAttribute("aria-label",tr("changeSport"));
     $(".sport-control .sr-only").textContent=tr("changeSport");
-    byId("oneDriveBtn").title=tr("sharedSave");
+    byId("oneDriveBtn").title=workspace?"My classes":tr("sharedSave");
     byId("backupBtn").title=tr("backupRestore");
     byId("fullBtn").title=tr("fullscreen");
     byId("crumb").textContent="TOURNAMENT STUDIO / "+tr(page).toUpperCase();
@@ -686,7 +702,8 @@
           '</p></div><button class="btn primary" data-resume-session="'+escapeHTML(session.id)+'">'+tr("resume")+"</button></div>";
       }).join(""):'<p class="notice">'+tr("noSessions")+"</p>")+"</div></div>";
     byId("saveSession").onclick=openSaveSession;
-    byId("sharedFromSessions").onclick=openSharedModal;
+    byId("sharedFromSessions").onclick=workspace?account:openSharedModal;
+    if(workspace) byId("sharedFromSessions").textContent="My classes";
     container.querySelectorAll("[data-resume-session]").forEach(function (button) {
       button.onclick=function () {resumeSession(button.dataset.resumeSession);};
     });
@@ -744,7 +761,7 @@
     showModal();byId("studentNameInput").focus();byId("cancelStudent").onclick=hideModal;
     byId("studentForm").onsubmit=function (event) {
       event.preventDefault();var name=byId("studentNameInput").value.trim();
-      if(name){roster().push(name);persist();hideModal();render();}
+      if(name){roster().push(uniqueLabel(name));persist();hideModal();render();}
     };
   }
   function openTeamModal(index) {
@@ -773,7 +790,7 @@
         return line.split(",")[0].trim().replace(/^"|"$/g,"");
       }).filter(Boolean);
       if (/^(student|name)$/i.test(rows[0]||"")) rows.shift();
-      roster().push.apply(roster(),rows);
+      rows.forEach(function(name){roster().push(uniqueLabel(name));});
       persist();render();notify(tr("rosterImported"));
       event.target.value="";
     };
@@ -921,6 +938,10 @@
       tournament.leagueDrawPoints=Math.max(0,Math.min(20,Number(byId("leagueDrawPointsInput").value)||0));
       tournament.leagueLossPoints=Math.max(0,Math.min(20,Number(byId("leagueLossPointsInput").value)||0));
       c.teacherName=byId("teacherNameInput").value.trim()||"Teacher";
+      if(workspace){
+        tournament.lineup=participants().map(function(p){return p.name;});
+        tournament.studentIds=(c.studentIds||[]).slice();
+      }
       tournament.startedAt=new Date().toISOString();
       tournament.round=1;
       if (selectedFormat!=="ladder") {
@@ -984,6 +1005,7 @@
   function resumeSession(id) {
     var record=currentClass().sessions.find(function (s) {return s.id===id;});
     if (!record||!record.state) {notify(tr("sessionsUnavailable"));return;}
+    if(workspace&&tournament.matches.length&&tournament.currentSessionId!==id)autoSaveSession();
     tournament=normalizeTournament(clone(record.state));
     tournament.currentSessionId=record.id;
     repairTournamentReferees(tournament,currentClass());
@@ -1311,6 +1333,7 @@
     updateSportArt(selectedSport);
     byId("chooseSport").textContent="01 / "+tr("selectSport");
     byId("splashSportName").textContent=languageMode==="zh"?"球场由你主宰":languageMode==="both"?"COURT IS YOURS / 球场由你主宰":"COURT IS YOURS";
+    if(byId("printView")) printLabels();
     byId("enterApp").textContent=tr("enterStudio")+" →";
     byId("stepOne").textContent=tr("stepOne");
     byId("stepTwo").textContent=tr("stepTwo");
@@ -1323,6 +1346,10 @@
   }
   function switchSport(sport) {
     if (sports.indexOf(sport)<0) return;
+    if(workspace&&tournament.sport!==sport&&tournament.matches.length){
+      if(!confirm("Save this tournament and switch sports?")){render();return;}
+      autoSaveSession();tournament=seedTournament();
+    }
     tournament.sport=sport;
     if (!tournament.matches.length) {
       tournament.mode=defaultModeForSport(sport);
@@ -1330,6 +1357,67 @@
     }
     persist();updateSportArt(sport);render();
     notify(tr("switchSport")+": "+sportLabel(sport));
+  }
+  function uniqueLabel(name){
+    if(!workspace)return name;
+    var label=name,n=2;
+    while(roster().includes(label))label=name+" ("+(n++)+")";
+    return label;
+  }
+  function account(){
+    Workspaces.menu(currentClass(),function(item){
+      var c=seedClass(item.name);
+      c.students=item.students;
+      c.studentIds=item.ids;
+      app.classes.push(c);
+      switchClass(app.classes.length-1);
+    });
+  }
+  function printLabels(){
+    byId("printView").textContent=tr("printView");
+    byId("printResults").textContent=tr("printResults");
+  }
+  function setupPrint(){
+    byId("printView").onclick=function(){window.print();};
+    byId("printResults").onclick=function(){
+      if(!currentClass()){notify(tr("noClass"));return;}
+      var t=activeTournament(),report=byId("paperReport");
+      report.innerHTML="<h1>"+escapeHTML(currentClass().name)+" · "+escapeHTML(sportLabel(t.sport))+
+        "</h1><p>"+escapeHTML([Workspaces.name,formatLabel(t.format),new Date().toLocaleDateString()].filter(Boolean).join(" · "))+
+        "</p><h2>"+tr("standings")+"</h2>"+standingTable(standings())+"<h2>"+tr("matches")+"</h2>"+
+        t.matches.map(matchRow).join("");
+      document.body.classList.add("reportOnly");
+      window.print();
+    };
+    window.addEventListener("afterprint",function(){
+      document.body.classList.remove("reportOnly");
+      byId("paperReport").replaceChildren();
+    });
+    printLabels();
+  }
+  function slideshow(first){
+    var frame=byId("sportFade"),skip=byId("sportCycle"),i=0;
+    function end(){
+      clearInterval(timer);
+      frame.style.opacity=0;
+      skip.hidden=true;
+    }
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches){end();return;}
+    skip.textContent=tr("skip");
+    skip.onclick=end;
+    first.addEventListener("pointerdown",end);
+    first.addEventListener("change",end);
+    byId("enterApp").addEventListener("click",end);
+    byId("splashLang").addEventListener("click",function(){skip.textContent=tr("skip");});
+    function advance(){
+      if(i===sports.length){end();return;}
+      var slide=document.createElement("img");
+      slide.alt="";
+      slide.src=sportArtworkUrl(sports[i++]);
+      frame.append(slide);
+    }
+    advance();
+    var timer=setInterval(advance,350);
   }
   function initialize() {
     var first=byId("firstSport");
@@ -1369,7 +1457,19 @@
     if(repaired&&currentClass())tournament=normalizeTournament(currentClass().tournament);
     if(repaired)persist();
     render();
-    initializeSharedHandle();
+    if (!workspace) initializeSharedHandle();
+    else {
+      byId("backupBtn").removeAttribute("title");
+      byId("backupBtn").style.display="none";
+      byId("oneDriveBtn").textContent=Workspaces.name+" ▾";
+      byId("oneDriveBtn").onclick=account;
+      byId("splash").classList.add("hidden");
+      render();
+      setSaveStatus("Signed in · "+Workspaces.name);
+    }
+    setupPrint();
+    if(!workspace) slideshow(first);
+
   }
   window.TournamentStudio={
     core:core,
@@ -1382,4 +1482,4 @@
     exportReport:exportReport
   };
   initialize();
-})();
+});
