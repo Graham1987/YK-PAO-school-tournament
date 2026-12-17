@@ -158,4 +158,29 @@ for (const format of ["round", "knockout", "ladder", "king", "swiss", "skills", 
   }
 }
 
-console.log("Stress checks passed: round robin N=2–80, knockout N=2–64, Swiss N=2–48 × 8 rounds, king of the court N=2–32 × 20 rounds, and all seven format starts.");
+for (let size = 2; size <= 80; size++) {
+  const players = Array.from({ length: size }, (_, index) => index);
+  for (const courts of [1, 2, 4, 8]) {
+    const completedOffset = size > 3 ? 1 : 0;
+    const fixtures = core.roundRobinRounds(players)[0].map((pair, index) => ({
+      ...pair,
+      status: index < completedOffset ? "done"
+        : index < completedOffset + courts ? "live" : "ready",
+      ref: index < completedOffset ? size - 1 : null,
+      court: index % courts + 1
+    }));
+    const refs = core.roundReferees(fixtures, players, courts, size - 1);
+    const active = fixtures.map((match, index) => ({ match, ref: refs[index] }))
+      .filter(({ match }) => match.status === "live");
+    const playing = new Set(active.flatMap(({ match }) => [match.a, match.b]));
+    const assigned = active.map(({ ref }) => ref).filter((ref) => ref !== null);
+    assert.equal(assigned.length, Math.min(active.length, players.length - playing.size),
+      "every available non-player is used as a referee for " + size + " players / " + courts + " courts");
+    assert.equal(new Set(assigned).size, assigned.length,
+      "simultaneous referees are distinct for " + size + " players / " + courts + " courts");
+    for (const ref of assigned) assert.equal(playing.has(ref), false,
+      "a live player never referees for " + size + " players / " + courts + " courts");
+  }
+}
+
+console.log("Stress checks passed: all seven formats, player fields N=2–80, round robin N=2–80, knockout N=2–64, Swiss N=2–48 × 8 rounds, king of the court N=2–32 × 20 rounds, and referee conflicts across 1/2/4/8 courts.");

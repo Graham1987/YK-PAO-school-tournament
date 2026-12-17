@@ -99,6 +99,40 @@
     return { pairs: pairs, byes: rest.byes, round: round };
   }
 
+  function roundReferees(matches, participantIds, courtCount, preferredIndex) {
+    var list=Array.isArray(matches)?matches:[];
+    var players=(Array.isArray(participantIds)?participantIds:[]).map(Number).filter(Number.isFinite);
+    var courts=Math.max(1,Math.floor(Number(courtCount)||1));
+    var assignments=new Array(list.length).fill(null);
+    function assignWave(entries) {
+      if (!entries.length) return;
+      var playing=new Set();
+      entries.forEach(function (entry) {
+        playing.add(Number(entry.match.a));playing.add(Number(entry.match.b));
+      });
+      var used=new Set();
+      entries.forEach(function (entry,offset) {
+        var candidates=players.filter(function (id) {return !playing.has(id)&&!used.has(id);});
+        var preferred=preferredIndex==null?null:Number(preferredIndex);
+        var referee=preferred!=null&&candidates.indexOf(preferred)>=0?preferred
+          :candidates.length?candidates[(entry.index+offset)%candidates.length]:null;
+        assignments[entry.index]=referee;
+        if (referee!=null) used.add(referee);
+      });
+    }
+    var entries=list.map(function (match,index) {return {match:match,index:index};});
+    var live=entries.filter(function (entry) {return entry.match&&entry.match.status==="live";});
+    assignWave(live);
+    var ready=entries.filter(function (entry) {return entry.match&&entry.match.status==="ready";});
+    for (var start=0;start<ready.length;start+=courts) assignWave(ready.slice(start,start+courts));
+    entries.forEach(function (entry) {
+      if (entry.match&&(entry.match.status==="done"||entry.match.status==="locked")&&entry.match.ref!=null) {
+        assignments[entry.index]=Number(entry.match.ref);
+      }
+    });
+    return assignments;
+  }
+
   function initialPairs(format, players) {
     if (format === "ladder") return { pairs: [], byes: [] };
     if (format === "round" || format === "teams") return {
@@ -196,6 +230,7 @@
     knockoutStart: knockoutStart,
     swissPairs: swissPairs,
     kingPairs: kingPairs,
+    roundReferees: roundReferees,
     initialPairs: initialPairs,
     nextPairs: nextPairs,
     challengeAllowed: challengeAllowed,

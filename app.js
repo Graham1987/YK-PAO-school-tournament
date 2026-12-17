@@ -243,9 +243,9 @@
   }
   function cycleLanguage() { setLanguage(languageMode==="en" ? "zh" : languageMode==="zh" ? "both" : "en"); }
   function roster() { return currentClass() ? currentClass().students : []; }
-  function participants(t) {
+  function participants(t,c) {
     t = t || activeTournament();
-    var c = currentClass();
+    c = c || currentClass();
     if (!c) return [];
     var list = [];
     if (t.format==="teams" || t.mode==="Teams") {
@@ -314,15 +314,35 @@
     });
     return rows;
   }
-  function allocateReferee(a,b) {
-    var t=activeTournament(),ps=participants();
-    if (t.refMode==="none") return null;
-    if (t.refMode==="teacher") {
-      var ti=ps.findIndex(function (p) { return p.teacher; });
-      if (ti>=0&&ti!==Number(a)&&ti!==Number(b)) return ti;
-    }
-    var waiting=ps.map(function (_,i) { return i; }).filter(function (i) { return i!==Number(a)&&i!==Number(b); });
-    return waiting.length ? waiting[t.matches.length%waiting.length] : null;
+  function assignRoundReferees(round,target,classRecord) {
+    var t=target||activeTournament(),c=classRecord||currentClass(),ps=participants(t,c);
+    var matches=t.matches.filter(function (m) {return Number(m.round)===Number(round)&&m.status!=="locked";});
+    var teacherIndex=t.refMode==="teacher"?ps.findIndex(function (p) {return p.teacher;}):null;
+    var refs=t.refMode==="none"?matches.map(function () {return null;})
+      :core.roundReferees(matches,ps.map(function (p) {return p.index;}),t.courts,teacherIndex);
+    var changed=false;
+    matches.forEach(function (m,index) {
+      if (m.status==="done") return;
+      if (m.ref!==refs[index]) {m.ref=refs[index];changed=true;}
+    });
+    return changed;
+  }
+  function repairTournamentReferees(t,c) {
+    if (!t||!Array.isArray(t.matches)) return false;
+    var rounds=Array.from(new Set(t.matches.filter(function (m) {
+      return m.status!=="done"&&m.status!=="locked";
+    }).map(function (m) {return Number(m.round);} )));
+    var changed=false;
+    rounds.forEach(function (round) {if(assignRoundReferees(round,t,c))changed=true;});
+    return changed;
+  }
+  function repairClassReferees(c) {
+    if (!c) return false;
+    var changed=repairTournamentReferees(c.tournament,c);
+    (c.sessions||[]).forEach(function (session) {
+      if (session.state&&repairTournamentReferees(session.state,c)) changed=true;
+    });
+    return changed;
   }
   function nextMatchId() {
     return activeTournament().matches.reduce(function (m,x) { return Math.max(m,Number(x.id)||0); },0)+1;
@@ -335,9 +355,10 @@
       var court=1;
       while (court<=count&&live.some(function(m){return m.court===court;})) court++;
       t.matches.push({id:nextMatchId(),a:Number(pair.a),b:Number(pair.b),round:Number(round),sa:0,sb:0,
-        status:court<=count?"live":"ready",court:court<=count?court:index%count+1,ref:allocateReferee(pair.a,pair.b),
+        status:court<=count?"live":"ready",court:court<=count?court:index%count+1,ref:null,
         kind:kind||(t.format==="skills"?"skill":"standard"),startedAt:null,elapsedSeconds:0});
     });
+    assignRoundReferees(round,t);
   }
   function notify(message) {
     var toast=byId("toast");if(!toast)return;
@@ -965,11 +986,13 @@
     if (!record||!record.state) {notify(tr("sessionsUnavailable"));return;}
     tournament=normalizeTournament(clone(record.state));
     tournament.currentSessionId=record.id;
+    repairTournamentReferees(tournament,currentClass());
     persist();page=tournament.format==="ladder"?"challenges":"overview";render();notify(tr("resume"));
   }
   function openScore(id) {
     scoreEditing=activeTournament().matches.find(function (m) {return Number(m.id)===Number(id);});
     if (!scoreEditing) return;
+    assignRoundReferees(scoreEditing.round,activeTournament());
     scoreValues=[Number(scoreEditing.sa)||0,Number(scoreEditing.sb)||0];
     timerLeft=Math.max(0,activeTournament().durationMinutes*60-(Number(scoreEditing.elapsedSeconds)||0));
     timerRunning=false;renderScoreModal();showModal();
@@ -977,8 +1000,14 @@
   function renderScoreModal() {
     var m=scoreEditing,t=activeTournament(),ps=participants();
     var a=ps[Number(m.a)],b=ps[Number(m.b)];
+    var blockedReferees=new Set();
+    t.matches.forEach(function (other) {
+      if (other.id===m.id||Number(other.round)!==Number(m.round)||other.status!=="live") return;
+      blockedReferees.add(Number(other.a));blockedReferees.add(Number(other.b));
+      if (other.ref!=null) blockedReferees.add(Number(other.ref));
+    });
     var refOptions='<option value="">'+tr("noReferee")+"</option>"+ps.filter(function (p) {
-      return p.index!==Number(m.a)&&p.index!==Number(m.b);
+      return p.index!==Number(m.a)&&p.index!==Number(m.b)&&!blockedReferees.has(p.index);
     }).map(function (p) {
       return '<option value="'+p.index+'"'+(m.ref!=null&&Number(m.ref)===p.index?" selected":"")+'>'+escapeHTML(p.name)+"</option>";
     }).join("");
@@ -1060,6 +1089,7 @@
       next.court=scoreEditing.court;
       next.status="live";
     }
+    assignRoundReferees(t.round,t);
     persist();hideModal();render();notify(tr("scoreSaved"));
   }
   function exportReport() {
@@ -1086,6 +1116,8 @@
         if (!parsed||!Array.isArray(parsed.classes)||parsed.classes.some(function(c){return !c||typeof c.name!=="string";})) throw new Error("Invalid backup");
         var incoming=loadAppFromObject(parsed);
         if (incoming.classes.some(function(c){return c.tournament.matches.some(function(m){return !m||typeof m!=="object";});})) throw new Error("Invalid match");
+        var repaired=false;
+        incoming.classes.forEach(function (c) {if(repairClassReferees(c))repaired=true;});
         selectShared(handle||null,reader.result);
         app=incoming;
         app.classIndex=Math.max(0,Math.min(app.classes.length-1,Number(app.classIndex)||0));
@@ -1332,6 +1364,10 @@
     document.addEventListener("keydown",function (event) {if(event.key==="Escape")hideModal();});
     updateSplash();
     updateSportArt(first.value);
+    var repaired=false;
+    app.classes.forEach(function (c) {if(repairClassReferees(c))repaired=true;});
+    if(repaired&&currentClass())tournament=normalizeTournament(currentClass().tournament);
+    if(repaired)persist();
     render();
     initializeSharedHandle();
   }

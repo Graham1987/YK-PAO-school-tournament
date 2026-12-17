@@ -25,6 +25,24 @@ assert.equal(fiveRounds.length, 5);
 assert.equal(fiveRounds.flat().length, 10);
 fiveRounds.forEach(assertDistinctPairs);
 
+const refereeRoster = Array.from({ length: 9 }, (_, index) => index);
+const staggeredCourtMatches = [
+  { a: 0, b: 1, status: "done", ref: 8, court: 1 },
+  { a: 2, b: 3, status: "live", ref: null, court: 2 },
+  { a: 4, b: 5, status: "live", ref: null, court: 1 },
+  { a: 6, b: 7, status: "ready", ref: null, court: 2 }
+];
+const staggeredRefs = core.roundReferees(staggeredCourtMatches, refereeRoster, 2, 8);
+const liveRefs = staggeredRefs.filter((_, index) => staggeredCourtMatches[index].status === "live");
+const livePlayers = new Set(staggeredCourtMatches.filter((match) => match.status === "live")
+  .flatMap((match) => [match.a, match.b]));
+assert.equal(staggeredRefs[0], 8, "completed match keeps its referee");
+assert.equal(liveRefs.length, 2, "staggered active courts both receive referees");
+assert.equal(new Set(liveRefs).size, liveRefs.length, "simultaneous matches have distinct referees");
+for (const ref of liveRefs) assert.equal(livePlayers.has(ref), false, "a player cannot referee while playing");
+assert.ok(liveRefs.includes(8), "the available teacher is preferred as referee");
+assert.deepEqual(core.roundReferees([{ a: 0, b: 1, status: "live" }], [0, 1], 1, null), [null]);
+
 const knockout = core.knockoutStart(["seed-1", "seed-2", "seed-3", "seed-4", "seed-5"]);
 assert.deepEqual(knockout.byes, ["seed-1", "seed-2", "seed-3"]);
 assert.equal(knockout.pairs.length, 1);

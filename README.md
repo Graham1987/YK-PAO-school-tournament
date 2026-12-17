@@ -33,7 +33,7 @@ node tests/core.test.js
 node tests/stress.test.js
 ```
 
-The stress checks cover odd and even class sizes, round-robin pair coverage, knockout completion and byes, repeated Swiss and king-of-the-court rounds, ladder eligibility, and league scoring.
+The stress checks cover odd and even class sizes, round-robin pair coverage, knockout completion and byes, repeated Swiss and king-of-the-court rounds, ladder eligibility, league scoring, and referee conflicts during staggered live matches across 1, 2, 4, and 8 courts.
 
 ### Ladder and shared-file updates
 
