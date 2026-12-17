@@ -34,6 +34,9 @@
     {id:"teams",en:"Team tournament",zh:"团队赛事",de:"Round robin fixtures between teams.",dz:"各队之间进行循环赛。"}
   ];
   var words = {
+    disconnect:["Disconnect","断开连接"],
+    changedFile:["Shared file changed. Saving paused. Download a backup before reopening the file.","共享文件已更改，保存已暂停。请先下载备份，再重新打开文件。"],
+    winSwing:["Point transfer on a win","获胜时转移的积分"],
     workspace:["WORKSPACE","工作区"],activeClass:["Active class / team","当前班级 / 团队"],class:["Class","班级"],team:["Team","团队"],teamPlural:["teams","个团队"],
     overview:["Overview","总览"],challenges:["Challenges","发起挑战"],matches:["Matches","比赛"],people:["Classes & teams","班级与团队"],
     sessions:["Sessions","赛事记录"],standings:["Standings","排行榜"],progress:["Progress & reports","进度与报告"],
@@ -228,7 +231,7 @@
     catch (error) { setSaveStatus(tr("saveError")); }
     if (sharedHandle) {
       clearTimeout(sharedWriteTimer);
-      sharedWriteTimer = setTimeout(function () { writeSharedFile(false); },700);
+      sharedWriteTimer = setTimeout(function () { writeSharedFile(); },700);
     }
   }
   function setLanguage(mode) {
@@ -311,10 +314,6 @@
     });
     return rows;
   }
-  function rankOf(index) {
-    var row=standings().find(function (r) { return r.index===Number(index); });
-    return row ? row.rank : Infinity;
-  }
   function allocateReferee(a,b) {
     var t=activeTournament(),ps=participants();
     if (t.refMode==="none") return null;
@@ -332,9 +331,11 @@
     var t=activeTournament(),count=Math.max(1,Number(t.courts)||1);
     pairs.forEach(function (pair,index) {
       if (!matchPairAllowed(pair.a,pair.b,round)) return;
-      var existing=t.matches.filter(function (m) { return m.round===round&&m.status!=="locked"; }).length;
+      var live=t.matches.filter(function (m) { return m.round===round&&m.status==="live"; });
+      var court=1;
+      while (court<=count&&live.some(function(m){return m.court===court;})) court++;
       t.matches.push({id:nextMatchId(),a:Number(pair.a),b:Number(pair.b),round:Number(round),sa:0,sb:0,
-        status:existing<count?"live":"ready",court:index%count+1,ref:allocateReferee(pair.a,pair.b),
+        status:court<=count?"live":"ready",court:court<=count?court:index%count+1,ref:allocateReferee(pair.a,pair.b),
         kind:kind||(t.format==="skills"?"skill":"standard"),startedAt:null,elapsedSeconds:0});
     });
   }
@@ -536,6 +537,9 @@
   function challengesPage(container) {
     var t=activeTournament(),rows=standings(),ps=participants(),roundMatches=t.matches.filter(function (m) {return m.round===t.round;});
     var active=t.format==="ladder";
+    var ranks=rows.map(function () {return 0;});
+    rows.forEach(function (row) {ranks[row.index]=row.rank;});
+    function rankOf(index) {return ranks[index];}
     container.innerHTML=hero(sportLabel(t.sport)+" / "+currentClass().name,tr("challenges"),
       tr("sameOrAbove")+" · "+tr("round")+" "+t.round,
       '<button class="btn" id="challengeSetup">'+tr("setup")+"</button>")+
@@ -549,7 +553,7 @@
       '</label><select id="themeSelect"><option value="technique">'+tr("themeTechnique")+
       '</option><option value="accuracy">'+tr("themeAccuracy")+'</option><option value="speed">'+tr("themeSpeed")+
       '</option><option value="tactics">'+tr("themeTactics")+'</option><option value="consistency">'+tr("themeConsistency")+
-      '</option></select></div><p class="notice">'+tr("autoAccepted")+" "+tr("teacherFixed")+
+      '</option></select></div><p id="transfer" aria-live="polite"></p><p class="notice">'+tr("autoAccepted")+" "+tr("teacherFixed")+
       '</p><button class="btn primary" id="scheduleChallenge"'+(active&&ps.length>1?"":" disabled")+
       '>⚡ '+tr("launchChallenge")+"</button></div></div>"+
       '<div class="grid" style="margin-top:14px"><section class="card"><div class="card-head"><h2>'+tr("standings")+
@@ -558,6 +562,13 @@
       '</h2></div><div class="card-body"><p>'+roundMatches.filter(function (m) {return m.status==="done";}).length+
       " / "+roundMatches.length+" "+tr("completed")+'</p><button class="btn" id="ladderNextRound">'+
       tr("nextRound")+'</button><p class="notice">'+tr("alreadyPlayed")+"</p></div></section></div>";
+    if (active && roundMatches.length) {
+      byId("scheduleChallenge").closest(".card").insertAdjacentHTML("afterend",
+        '<section class="card" style="margin-top:14px"><div class="card-head"><h2>'+tr("currentRound")+" · "+t.round+
+        '</h2></div><div class="card-body">'+roundMatches.map(matchRow).join("")+"</div></section>");
+      bindScores(container);
+    }
+    byId("ladderNextRound").disabled=!active||!roundMatches.length||roundMatches.some(function(m){return m.status!=="done";});
     byId("challengeSetup").onclick=openSetup;
     byId("challengerSelect").onchange=opponents;
     byId("opponentSelect").onchange=updateThemeVisibility;
@@ -577,7 +588,14 @@
     }
     function updateThemeVisibility() {
       var from=Number(byId("challengerSelect").value),to=Number(byId("opponentSelect").value);
-      byId("themeField").hidden=!(isTeacher(from)||isTeacher(to));
+      var valid=active&&byId("opponentSelect").value!=="";
+      var teacher=isTeacher(from)||isTeacher(to);
+      byId("themeField").hidden=!valid||!teacher;
+      var fixed=Number(t.teacherChallengePoints)||1;
+      var favorite=Math.max(1,Number(t.favoriteWinPoints)||1);
+      var gain=rankOf(from)>rankOf(to)?core.challengeSwing(rankOf(from)-rankOf(to),t):favorite;
+      byId("transfer").textContent=valid?tr("winSwing")+" · "+ps[from].name+" +"+(teacher?fixed:gain)+
+        " / "+ps[to].name+" +"+(teacher?fixed:favorite):"";
     }
     function schedule() {
       if (!active) {notify(tr("startForLadder"));return;}
@@ -962,7 +980,7 @@
     var refOptions='<option value="">'+tr("noReferee")+"</option>"+ps.filter(function (p) {
       return p.index!==Number(m.a)&&p.index!==Number(m.b);
     }).map(function (p) {
-      return '<option value="'+p.index+'"'+(Number(m.ref)===p.index?" selected":"")+'>'+escapeHTML(p.name)+"</option>";
+      return '<option value="'+p.index+'"'+(m.ref!=null&&Number(m.ref)===p.index?" selected":"")+'>'+escapeHTML(p.name)+"</option>";
     }).join("");
     var timerMarkup=t.scoringMode==="timed"
       ?'<div class="timer-box"><strong id="timerReadout">'+formatTime(timerLeft)+'</strong><button type="button" class="btn" id="timerToggle">'+
@@ -972,7 +990,7 @@
       (t.scoringMode==="points"?tr("target")+" "+t.target+" · "+tr("winBy")+" "+t.winBy:tr("minutes")+" "+t.durationMinutes)+
       (m.kind==="teacher"?" · "+tr("teacherChallenge")+" · "+escapeHTML(tr("theme")+" "+themeLabel(m.theme)):"")+
       '</p><div class="scoreboard">'+[0,1].map(function (side) {
-        var name=side?a:b;
+        var name=side?b:a;
         return '<div class="scoreteam"><b>'+escapeHTML(name?name.name:"—")+'</b><div class="bigscore">'+scoreValues[side]+
           '</div><div class="scorecontrols"><button type="button" data-point="'+side+'" data-delta="-1" aria-label="Minus">−</button>'+
           '<button type="button" data-point="'+side+'" data-delta="1" aria-label="Plus">＋</button></div></div>';
@@ -1038,7 +1056,10 @@
     if (timerInterval) clearInterval(timerInterval);
     timerInterval=null;timerRunning=false;
     var next=t.matches.find(function (m) {return m.round===t.round&&m.status==="ready";});
-    if (next) next.status="live";
+    if (next&&old.status==="live"&&scoreEditing.round===t.round) {
+      next.court=scoreEditing.court;
+      next.status="live";
+    }
     persist();hideModal();render();notify(tr("scoreSaved"));
   }
   function exportReport() {
@@ -1057,13 +1078,16 @@
     link.download=name;link.click();setTimeout(function () {URL.revokeObjectURL(link.href);},1200);
   }
   function backup() {persist();download("tournament-studio-backup.json",JSON.stringify(app,null,2),"application/json");}
-  function restoreFile(file) {
+  function restoreFile(file,handle) {
     var reader=new FileReader();
     reader.onload=function () {
       try {
         var parsed=JSON.parse(reader.result);
-        if (!parsed||!Array.isArray(parsed.classes)) throw new Error("Invalid backup");
-        app=parsed.version>=2?parsed:loadLegacy(parsed);
+        if (!parsed||!Array.isArray(parsed.classes)||parsed.classes.some(function(c){return !c||typeof c.name!=="string";})) throw new Error("Invalid backup");
+        var incoming=loadAppFromObject(parsed);
+        if (incoming.classes.some(function(c){return c.tournament.matches.some(function(m){return !m||typeof m!=="object";});})) throw new Error("Invalid match");
+        selectShared(handle||null,reader.result);
+        app=incoming;
         app.classIndex=Math.max(0,Math.min(app.classes.length-1,Number(app.classIndex)||0));
         languageMode=app.languageMode||"en";
         tournament=currentClass()?normalizeTournament(currentClass().tournament):seedTournament();
@@ -1071,10 +1095,6 @@
       } catch (error) {notify("This JSON backup could not be opened.");}
     };
     reader.readAsText(file);
-  }
-  function loadLegacy(parsed) {
-    var migrated=loadAppFromObject(parsed);
-    return migrated;
   }
   function loadAppFromObject(parsed) {
     var classes=(parsed.classes||[]).map(function (item) {
@@ -1086,7 +1106,7 @@
       return c;
     });
     var index=Math.max(0,Math.min(classes.length-1,Number(parsed.classIndex)||0));
-    if (classes[index]&&!parsed.version) classes[index].tournament=normalizeTournament(parsed);
+    if (classes[index]&&(!parsed.version||parsed.version<2)&&!parsed.classes[index].tournament) classes[index].tournament=normalizeTournament(parsed);
     return {version:2,languageMode:parsed.languageMode||"en",classIndex:index,classes:classes};
   }
   function openBackupModal() {
@@ -1110,6 +1130,13 @@
       '</button><button class="btn primary" id="sharedConnect">'+tr("connectShared")+
       '</button><button class="btn" id="sharedClose">'+tr("close")+"</button></div>";
     showModal();
+    if (sharedHandle) {
+      var disconnect=document.createElement("button");
+      disconnect.className="btn";
+      disconnect.textContent=tr("disconnect")+" · "+sharedHandle.name;
+      disconnect.onclick=function () {selectShared(null);persist();hideModal();};
+      byId("sharedClose").before(disconnect);
+    }
     byId("sharedClose").onclick=hideModal;
     byId("sharedDownload").onclick=function () {backup();};
     byId("sharedConnect").onclick=connectSharedFile;
@@ -1146,26 +1173,48 @@
       });
     });
   }
-  function writeToHandle(handle,askPermission) {
-    return Promise.resolve(handle.queryPermission({mode:"readwrite"})).then(function (permission) {
-      if (permission!=="granted"&&askPermission) return handle.requestPermission({mode:"readwrite"});
-      return permission;
-    }).then(function (permission) {
-      if (permission!=="granted") throw new Error("permission");
-      var data=currentClass()? (currentClass().tournament=clone(tournament),app) : app;
-      return handle.createWritable().then(function (writable) {
-        return writable.write(JSON.stringify(data,null,2)).then(function () {return writable.close();});
-      });
-    });
+  var sharedText=null,connection=0,writeQueue=Promise.resolve();
+  function rememberShared() {
+    var record=sharedHandle?{handle:sharedHandle,text:sharedText}:null;
+    return dbSet("sharedHandle",record).catch(function () {notify(tr("permissionNeeded"));});
   }
-  function writeSharedFile(askPermission) {
-    if (!sharedHandle) return dbGet("sharedHandle").then(function (handle) {
-      sharedHandle=handle;if(!handle)return;
-      return writeToHandle(handle,askPermission);
-    }).catch(function () {setSaveStatus(tr("permissionNeeded"));});
-    return writeToHandle(sharedHandle,askPermission)
-      .then(function () {setSaveStatus(tr("sharedSaved"));})
-      .catch(function () {setSaveStatus(tr("permissionNeeded"));});
+  function selectShared(handle,text) {
+    clearTimeout(sharedWriteTimer);
+    connection++;
+    sharedHandle=handle;
+    sharedText=handle?text:null;
+    return rememberShared();
+  }
+  function writeSharedFile() {
+    var handle=sharedHandle,id=connection,data=JSON.stringify(app,null,2);
+    writeQueue=writeQueue.then(async function () {
+      if (!handle||id!==connection) return;
+      if (await handle.queryPermission({mode:"readwrite"})!=="granted") throw new Error("permission");
+      var current=await (await handle.getFile()).text();
+      if (id!==connection) return;
+      if (current!==sharedText) {
+        selectShared(null);
+        setSaveStatus(tr("changedFile"));notify(tr("changedFile"));return;
+      }
+      if (data!==current) {
+        var stream=await handle.createWritable();
+        try {
+          await stream.write(data);
+          if (id!==connection) return stream.abort();
+          await stream.close();
+        } catch (error) {
+          await stream.abort().catch(function () {});
+          throw error;
+        }
+        if (id!==connection) return;
+        sharedText=data;
+        await rememberShared();
+      }
+      if (id===connection) setSaveStatus(tr("sharedSaved"));
+    }).catch(function () {
+      if (id===connection) {setSaveStatus(tr("permissionNeeded"));notify(tr("permissionNeeded"));}
+    });
+    return writeQueue;
   }
   function connectSharedFile() {
     if (!window.showSaveFilePicker) {
@@ -1175,10 +1224,11 @@
       suggestedName:"Tournament-Studio-Shared-Sessions.json",
       types:[{description:"Tournament Studio shared sessions",accept:{"application/json":[".json"]}}]
     }).then(function (handle) {
-      sharedHandle=handle;
-      return dbSet("sharedHandle",handle).then(function () {return writeToHandle(handle,true);});
-    }).then(function () {
-      setSaveStatus(tr("sharedSaved"));notify(tr("sharedConnected"));
+      return handle.getFile().then(async function (file) {
+        var text=await file.text();
+        await selectShared(handle,text);
+        return writeSharedFile();
+      });
     }).catch(function (error) {
       if (error&&error.name!=="AbortError") notify(tr("permissionNeeded"));
     });
@@ -1190,21 +1240,23 @@
       types:[{description:"Tournament Studio session",accept:{"application/json":[".json"]}}]
     }).then(function (handles) {
       var handle=handles[0];if(!handle)return;
-      sharedHandle=handle;
-      return dbSet("sharedHandle",handle).then(function () {return handle.requestPermission({mode:"readwrite"});})
-        .then(function () {return handle.getFile();})
-        .then(function (file) {
-          if (!confirm(tr("replaceData"))) return;
-          restoreFile(file);
-        });
+      return handle.requestPermission({mode:"readwrite"}).then(function (permission) {
+        if (permission!=="granted") throw new Error("permission");
+        return handle.getFile();
+      }).then(function (file) {
+        if (confirm(tr("replaceData"))) restoreFile(file,handle);
+      });
     }).catch(function (error) {
       if (error&&error.name!=="AbortError") notify(tr("permissionNeeded"));
     });
   }
   function initializeSharedHandle() {
-    dbGet("sharedHandle").then(function (handle) {
-      if (!handle) return;
+    dbGet("sharedHandle").then(function (record) {
+      if (!record||connection) return;
+      if (!record.handle) {setSaveStatus(tr("permissionNeeded"));return;}
+      var handle=record.handle;
       sharedHandle=handle;
+      sharedText=record.text;
       return handle.queryPermission({mode:"readwrite"}).then(function (permission) {
         setSaveStatus(permission==="granted"?tr("sharedConnected"):tr("permissionNeeded"));
       });

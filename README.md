@@ -34,3 +34,11 @@ node tests/stress.test.js
 ```
 
 The stress checks cover odd and even class sizes, round-robin pair coverage, knockout completion and byes, repeated Swiss and king-of-the-court rounds, ladder eligibility, and league scoring.
+
+### Ladder and shared-file updates
+
+The Challenges page previews each player's potential gain and lists current-round matches directly below the controls. Record results there and check the updated standings before starting another round. The scoring panel now keeps names in fixture order. Check earlier results if you suspect a score was recorded against the wrong player.
+
+Shared OneDrive uses a synced folder. Reopen your existing file once after upgrading. The browser stores a local copy for comparison before each write. If the content changed elsewhere, the app disconnects. Download your local backup before opening the updated shared file and reconciling any differences. Use Disconnect to stop automatic writes. Restoring a separate backup also disconnects the previous file. Keep one editor at a time because sync delays and simultaneous writes can still cause conflicts.
+
+With Python Playwright and Chromium installed, run `python tests/browser.py` for navigation, ladder scoring, court assignment and shared-file checks. The test substitutes browser storage for the system file pickers and does not contact OneDrive.
