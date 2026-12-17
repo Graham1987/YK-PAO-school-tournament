@@ -22,7 +22,7 @@ with sync_playwright() as pw:
       version:2,classes:[{name:'PE',students:['Alex','Bo','Cam'],
       tournament:{format:'ladder',target:3,courts:2,teacherEnabled:false}}]}))""")
     page.reload()
-    page.wait_for_selector('#content')
+    click('#enterApp')
     for i in range(page.locator('#nav button').count()):
         page.locator('#nav button').nth(i).click()
     click('[data-page="challenges"]')

@@ -1402,39 +1402,63 @@ Workspaces.boot(function (workspace) {
   }
   function slideshow() {
     var splash=byId("splash"),intro=byId("sportIntro"),frame=byId("sportFade"),skip=byId("sportCycle");
-    var motion=matchMedia("(prefers-reduced-motion: reduce)"),i=0,timer;
-    // Auto-entry does not change or re-save the current sport or tournament.
-    if(motion.matches){revealStudio();return;}
+    var choices=$(".splash-layout"),lang=byId("splashLang"),picker=byId("firstSport");
+    var motion=matchMedia("(prefers-reduced-motion: reduce)"),i=0,timer,retire,finalTimer,loadTimer;
+    var current=null,finished=false,leaving=false,ready=new Set();
+    if(motion.matches){picker.focus({preventScroll:true});return;}
     skip.textContent=tr("skip");
     intro.hidden=false;
     splash.classList.add("sport-intro-running");
-    function end(){
-      clearTimeout(timer);
-      var moveFocus=document.activeElement===skip;
+    choices.inert=lang.inert=true;
+    function finish(){
+      if(finished)return;
+      finished=true;
+      [timer,retire,finalTimer,loadTimer].forEach(clearTimeout);
       document.removeEventListener("keydown",onKey);
       motion.removeEventListener("change",onMotion);
       intro.hidden=true;
+      intro.classList.remove("intro-leaving");
       splash.classList.remove("sport-intro-running");
+      choices.inert=lang.inert=false;
       frame.replaceChildren();
-      revealStudio();
-      if(moveFocus)byId("activeSportSelect").focus({preventScroll:true});
+      picker.focus({preventScroll:true});
     }
-    function onKey(event) {if(event.key==="Escape"){event.preventDefault();end();}}
-    function onMotion(event) {if(event.matches)end();}
-    skip.onclick=end;
+    function dissolveOut() {
+      if(finished||leaving)return;
+      leaving=true;
+      // Show the sport selection behind the outgoing intro, not the studio.
+      splash.classList.remove("sport-intro-running");
+      intro.classList.add("intro-leaving");
+      finalTimer=setTimeout(finish,470);
+    }
+    function onKey(event) {if(event.key==="Escape"){event.preventDefault();finish();}}
+    function onMotion(event) {if(event.matches)finish();}
+    skip.onclick=finish;
     document.addEventListener("keydown",onKey);
     motion.addEventListener("change",onMotion);
     skip.focus({preventScroll:true});
     function advance() {
-      if(i===sports.length){end();return;}
-      var slide=document.createElement("img");
+      if(finished)return;
+      while(i<preloadedSportArtwork.length &&
+        !ready.has(preloadedSportArtwork[i]))i++;
+      if(i===preloadedSportArtwork.length){dissolveOut();return;}
+      var previous=current,slide=current=preloadedSportArtwork[i++];
       slide.alt="";
-      slide.onload=function(){slide.classList.add("ready");};
-      slide.src=sportArtworkUrl(sports[i++]);
       frame.append(slide);
-      timer=setTimeout(advance,420);
+      // Keep the previous decoded photo visible underneath until the dissolve is complete.
+      void slide.offsetWidth;
+      slide.classList.add("ready");
+      if(previous)retire=setTimeout(function(){previous.remove();},400);
+      timer=setTimeout(advance,560);
     }
-    advance();
+    // Wait briefly for the approved artwork; failed or slow assets cannot insert a blank frame.
+    var decoded=preloadedSportArtwork.map(function(img){return img.decode().then(function(){ready.add(img);},function(){});});
+    var deadline=new Promise(function(resolve){loadTimer=setTimeout(resolve,700);});
+    Promise.race([Promise.all(decoded),deadline]).then(function(){
+      clearTimeout(loadTimer);
+      if(!ready.size){finish();return;}
+      advance();
+    });
   }
   function initialize() {
     var first=byId("firstSport");
