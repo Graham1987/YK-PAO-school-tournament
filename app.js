@@ -449,6 +449,7 @@ Workspaces.boot(function (workspace) {
       });
     var photo=sportArtworkUrl(sport);
     ["sportCardPhoto","sitePhoto"].forEach(function (id) { if(byId(id)) byId(id).src=photo; });
+    byId("splash").style.setProperty("--welcome-art",'url("'+photo+'")');
     if (byId("splashMain")) byId("splashMain").style.setProperty("--sport-photo",'url("'+photo+'")');
     if (byId("sportIllustrationCaption")) byId("sportIllustrationCaption").textContent=sportLabel(sport).toUpperCase();
   }
