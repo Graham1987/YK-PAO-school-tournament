@@ -236,13 +236,13 @@ window.Workspaces=(()=>{
           const setup=element("a","Download department build");
           setup.href="https://github.com/Graham1987/YK-PAO-school-tournament/archive/refs/heads/main.zip";
           button("Close",()=>dialog.close());
-        },el("splashMain"));
+        },el("workspaceEntry"));
         link.classList.add("teacherEntry");
       }
       if(enabled||el("teacherURL")?.content){
         el("enterApp").textContent="Local studio →";
         el("localNote").textContent="Local mode is visible to anyone using this browser.";
-        const link=element("a","Teacher workspace →",el("splashMain"));
+        const link=element("a","Teacher workspace →",el("workspaceEntry"));
         link.href=enabled?"/?teacher":el("teacherURL").content;
         link.className="btn teacherEntry";
       }

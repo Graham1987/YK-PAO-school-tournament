@@ -5,7 +5,8 @@ import shutil
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
-    page = browser.new_page()
+    # Skip the auto-intro so scoring regressions are independent of animation timing.
+    page = browser.new_page(reduced_motion="reduce")
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(3500)
@@ -21,7 +22,7 @@ with sync_playwright() as pw:
       version:2,classes:[{name:'PE',students:['Alex','Bo','Cam'],
       tournament:{format:'ladder',target:3,courts:2,teacherEnabled:false}}]}))""")
     page.reload()
-    click('#enterApp')
+    page.wait_for_selector('#content')
     for i in range(page.locator('#nav button').count()):
         page.locator('#nav button').nth(i).click()
     click('[data-page="challenges"]')

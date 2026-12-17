@@ -1396,29 +1396,45 @@ Workspaces.boot(function (workspace) {
     });
     printLabels();
   }
-  function slideshow(first){
-    var frame=byId("sportFade"),skip=byId("sportCycle"),i=0;
-    function end(){
-      clearInterval(timer);
-      frame.style.opacity=0;
-      skip.hidden=true;
-    }
-    if(matchMedia("(prefers-reduced-motion: reduce)").matches){end();return;}
+  function revealStudio() {
+    byId("splash").classList.add("hidden");
+    $(".shell").removeAttribute("inert");
+  }
+  function slideshow() {
+    var splash=byId("splash"),intro=byId("sportIntro"),frame=byId("sportFade"),skip=byId("sportCycle");
+    var motion=matchMedia("(prefers-reduced-motion: reduce)"),i=0,timer;
+    // Auto-entry does not change or re-save the current sport or tournament.
+    if(motion.matches){revealStudio();return;}
     skip.textContent=tr("skip");
+    intro.hidden=false;
+    splash.classList.add("sport-intro-running");
+    function end(){
+      clearTimeout(timer);
+      var moveFocus=document.activeElement===skip;
+      document.removeEventListener("keydown",onKey);
+      motion.removeEventListener("change",onMotion);
+      intro.hidden=true;
+      splash.classList.remove("sport-intro-running");
+      frame.replaceChildren();
+      revealStudio();
+      if(moveFocus)byId("activeSportSelect").focus({preventScroll:true});
+    }
+    function onKey(event) {if(event.key==="Escape"){event.preventDefault();end();}}
+    function onMotion(event) {if(event.matches)end();}
     skip.onclick=end;
-    first.addEventListener("pointerdown",end);
-    first.addEventListener("change",end);
-    byId("enterApp").addEventListener("click",end);
-    byId("splashLang").addEventListener("click",function(){skip.textContent=tr("skip");});
-    function advance(){
+    document.addEventListener("keydown",onKey);
+    motion.addEventListener("change",onMotion);
+    skip.focus({preventScroll:true});
+    function advance() {
       if(i===sports.length){end();return;}
       var slide=document.createElement("img");
       slide.alt="";
+      slide.onload=function(){slide.classList.add("ready");};
       slide.src=sportArtworkUrl(sports[i++]);
       frame.append(slide);
+      timer=setTimeout(advance,420);
     }
     advance();
-    var timer=setInterval(advance,350);
   }
   function initialize() {
     var first=byId("firstSport");
@@ -1433,8 +1449,7 @@ Workspaces.boot(function (workspace) {
         tournament.mode=defaultModeForSport(first.value);
         tournament.scoringMode=defaultScoringForSport(first.value);
       }
-      byId("splash").classList.add("hidden");
-      $(".shell").removeAttribute("inert");
+      revealStudio();
       persist();updateSportArt(tournament.sport);render();
     };
     byId("langBtn").onclick=cycleLanguage;
@@ -1464,12 +1479,12 @@ Workspaces.boot(function (workspace) {
       byId("backupBtn").style.display="none";
       byId("oneDriveBtn").textContent=Workspaces.name+" ▾";
       byId("oneDriveBtn").onclick=account;
-      byId("splash").classList.add("hidden");
+      revealStudio();
       render();
       setSaveStatus("Signed in · "+Workspaces.name);
     }
     setupPrint();
-    if(!workspace) slideshow(first);
+    if(!workspace) slideshow();
 
   }
   window.TournamentStudio={
